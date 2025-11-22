@@ -1,5 +1,5 @@
 // Service Worker
-const CACHE_NAME = 'prime-ministers-v1';
+const CACHE_NAME = 'prime-ministers-v2';
 const urlsToCache = [
   '/',
   '/index.html',
@@ -37,23 +37,41 @@ self.addEventListener('activate', (event) => {
 
 // フェッチ時
 self.addEventListener('fetch', (event) => {
+  // ナビゲーションリクエスト（ページ遷移）はネットワーク優先
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          // レスポンスをキャッシュに保存
+          const responseToCache = response.clone();
+          caches.open(CACHE_NAME)
+            .then((cache) => {
+              cache.put(event.request, responseToCache);
+            });
+          return response;
+        })
+        .catch(() => {
+          // オフライン時はキャッシュから返す
+          return caches.match(event.request);
+        })
+    );
+    return;
+  }
+
+  // その他のリクエストはキャッシュ優先
   event.respondWith(
     caches.match(event.request)
       .then((response) => {
-        // キャッシュがあればそれを返す
         if (response) {
           return response;
         }
 
-        // キャッシュになければネットワークからフェッチ
         return fetch(event.request).then(
           (response) => {
-            // レスポンスが有効でない場合はそのまま返す
             if (!response || response.status !== 200 || response.type !== 'basic') {
               return response;
             }
 
-            // レスポンスをキャッシュに保存
             const responseToCache = response.clone();
             caches.open(CACHE_NAME)
               .then((cache) => {
@@ -65,7 +83,6 @@ self.addEventListener('fetch', (event) => {
         );
       })
       .catch(() => {
-        // オフライン時のフォールバック
         return new Response('オフラインです。インターネット接続を確認してください。', {
           headers: { 'Content-Type': 'text/plain; charset=utf-8' }
         });
